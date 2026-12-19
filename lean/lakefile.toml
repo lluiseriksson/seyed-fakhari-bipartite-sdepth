@@ -1,0 +1,13 @@
+name = "BipartiteSdepth"
+version = "0.1.0"
+defaultTargets = ["BipartiteSdepth", "AuditAxioms"]
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "BipartiteSdepth"
+
+[[lean_exe]]
+name = "AuditAxioms"
+root = "AuditAxioms"

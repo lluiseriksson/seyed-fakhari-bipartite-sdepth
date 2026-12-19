@@ -1,0 +1,561 @@
+\documentclass[11pt,reqno]{amsart}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1.0in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\DeclareMathOperator{\sdepth}{sdepth}
+\DeclareMathOperator{\depth}{depth}
+\DeclareMathOperator{\supp}{supp}
+
+\newcommand{\K}{\mathbb{K}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\one}{\mathbf{1}}
+
+\title[Stanley depth of powers of bipartite edge ideals]{Powers of Edge Ideals of Bipartite Graphs Have Stanley Depth at Least Two}
+
+\author{Lluis Eriksson}
+\address{Independent Researcher}
+\date{December 19, 2026}
+
+\begin{document}
+
+\begin{abstract}
+We give an unconditional affirmative answer to Question~3.3 of S.~A.~Seyed~Fakhari (\emph{J.~Algebra} 489, 2017, 463-474; arXiv:1509.04988). For every field $\K$, every finite simple bipartite graph $G = (A \sqcup B, E)$ with at least one edge ($|E| \ge 1$), and every integer $k \ge 1$, we construct a finite Stanley decomposition of the $k$-th power $I(G)^k$ in $S = \K[x_a : a \in A,\, y_b : b \in B]$ in which every Stanley space $u\K[Z]$ satisfies $|Z \cap \{x_a : a \in A\}| \ge 1$ and $|Z \cap \{y_b : b \in B\}| \ge 1$; in particular, $\sdepth_S(I(G)^k) \ge 2$. Previously this was known for $k = 1$, for trees (all $k \ge 1$), and for $k \le \operatorname{girth}(G)/2 + 1$.
+
+Our analytical proof partitions the $A$-exponents into finitely many rays parallel to a chosen variable $x_1$, reducing the problem to decomposing the successive slice differences $J_{\alpha + e_1} \setminus J_\alpha$ inside $S_B = \K[y_b : b \in B]$ into finitely many Stanley spaces of dimension at least $1$. By the weighted K\"onig-Egerv\'ary theorem, each difference is characterized by the minimum barrier value $k - 1$ rising to $k$ under the unit bump $\alpha \mapsto \alpha + e_1$. Submodularity of the barrier assigns to every exponent vector $\beta$ a unique maximum minimizer $T^*(\beta) \subseteq B$, which is necessarily nonempty because it touches $a_1$. For each fixed nonempty $T \subseteq B$, the outside weight $\beta(B \setminus T)$ takes finitely many values, and each fiber on $T$ is upward-closed and invariant under capping $T$-coordinates at $k$, hence yields a finite Stanley decomposition of dimension at least $1$ via a ray partition.
+
+Three consequences follow immediately from published results: (i) for every finite simple graph $G$ with at least one edge and $p$ bipartite connected components (counting isolated vertices), $\sdepth_S(I(G)^k) \ge p + 1$ for all $k \ge 1$; (ii) every such $I(G)^k$ satisfies Stanley's inequality for all $k \ge |V(G)| - 1$; and (iii) for every finite simple bipartite graph $G$ with at least one edge and every $k \ge 1$, the integrally closed ideal $I(G)^k$ satisfies Conjecture~2.6 of Seyed~Fakhari (\emph{Collect.~Math.} 64, 2013, 351-362), namely $\sdepth_S(I(G)^k) \ge |V(G)| - \ell(I(G)^k) + 1$.
+
+We keep analytical and computational verification strictly separated: the main theorem and corollaries are proved analytically (with corollaries invoking cited literature theorems), a Pure-\texttt{Init} Lean~4.36.0 module formalizes the discrete submodularity, unique maximum minimizer, upward-closure, coordinate-capping, and stabilized-ray-filtration core together with three kernel-decided finite decomposition certificates (without formalizing K\"onig's theorem, Dickson's lemma, or the commutative-algebraic bridges), and exact integer/rational Python scripts verify 13 finite witness pairs with zero floating-point arithmetic.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+Let $\K$ be an arbitrary field and let $S = \K[x_1, \dots, x_n]$ be the polynomial ring in $n$ variables over $\K$ with the standard $\Z^n$-grading. Let $M$ be a finitely generated $\Z^n$-graded $S$-module. A \emph{Stanley space} of dimension $|Z|$ is a $\K$-subspace of the form $u\K[Z]$ where $u \in M$ is a nonzero homogeneous element, $Z \subseteq \{x_1, \dots, x_n\}$, and $u\K[Z]$ is free as a $\K[Z]$-module. A \emph{Stanley decomposition} $\mathcal{D}$ of $M$ is a finite direct sum decomposition $M = \bigoplus_{q=1}^Q u_q \K[Z_q]$ of $\K$-vector spaces into Stanley spaces. Its Stanley depth is $\sdepth(\mathcal{D}) = \min_{1 \le q \le Q} |Z_q|$, and the \emph{Stanley depth} of $M$ is
+\[
+\sdepth_S(M) := \max\{\sdepth(\mathcal{D}) : \mathcal{D} \text{ is a Stanley decomposition of } M\}.
+\]
+(When $M = I \subseteq S$ is a nonzero monomial ideal, every nonzero monomial subspace $u\K[Z] \subseteq I$ is automatically free over $\K[Z]$ because $S$ is a domain, so a Stanley decomposition of $I$ is simply a finite partition of the exponent set of monomials in $I$ into cones $u_q + \N^{Z_q}$.)
+
+Stanley~\cite{Stanley1982} conjectured that $\sdepth_S(M) \ge \depth_S(M)$ for every finitely generated $\Z^n$-graded $S$-module $M$. Although this conjecture was disproved in general by Duval, Goeckner, Klivans, and Martin~\cite{DGKM2016}, determining broad families of monomial ideals that satisfy Stanley's inequality remains an active problem.
+
+For a finite simple graph $G$ on vertex set $V(G)$, its \emph{edge ideal} $I(G) \subseteq \K[x_v : v \in V(G)]$ is the squarefree monomial ideal generated by $\{x_u x_v : \{u, v\} \in E(G)\}$. In~\cite{Fakhari2017}, Seyed~Fakhari proved that for every graph $G$ with $p$ bipartite connected components (counting isolated vertices as bipartite connected components) and every integer $k \ge 1$, one has $\sdepth_S(I(G)^k / I(G)^{k+1}) \ge p$ and $\sdepth_S(S/I(G)^k) \ge p$, and that if $G$ is non-bipartite or has a connected component that is a tree with at least one edge, then $\sdepth_S(I(G)^k) \ge p + 1$. He reduced the remaining case to the following question (\cite[Question~3.3]{Fakhari2017}):
+
+\begin{quote}
+\emph{Let $G$ be a connected bipartite graph (with at least one edge) and suppose $k \ge 1$ is an integer. Is it true that $\sdepth(I(G)^k) \ge 2$?}
+\end{quote}
+
+Prior to this work, Question~3.3 was confirmed for $k = 1$ (from~\cite[Corollary~3.4]{Fakhari2013b} and~\cite[p.~50]{Vasconcelos2005}), for all trees and all $k \ge 1$ (\cite[Proposition~3.4]{Fakhari2017}), and for connected bipartite graphs satisfying $k \le \operatorname{girth}(G)/2 + 1$ (\cite{Fakhari2019}). In this paper we resolve Question~3.3 affirmatively in full generality, without any connectedness or girth assumption, and over every field $\K$.
+
+\subsection{Main results and verification scope}
+
+Throughout, a \emph{bipartite graph} $G = (A \sqcup B, E)$ means a finite simple graph whose vertex set is partitioned into two disjoint independent sets $A$ and $B$, with edge set $E \subseteq \{\{a, b\} : a \in A,\, b \in B\}$. We write $S_A = \K[x_a : a \in A]$, $S_B = \K[y_b : b \in B]$, and $S = \K[x_a : a \in A,\, y_b : b \in B]$. For a subset $T \subseteq B$, its neighborhood is $N_G(T) = \{a \in A : \exists\, b \in T \text{ with } \{a, b\} \in E\}$. We write $\N = \{0, 1, 2, \dots\}$ and $[m] = \{1, \dots, m\}$ (with $[0] = \emptyset$).
+
+\begin{theorem}\label{thm:main}
+Let $\K$ be a field, let $G = (A \sqcup B, E)$ be a finite simple bipartite graph with $|E| \ge 1$, and let $k \ge 1$ be an integer. Then $I(G)^k \subseteq S$ admits a finite Stanley decomposition
+\[
+I(G)^k = \bigoplus_{q=1}^{Q} u_q \K[Z_q]
+\]
+such that $|Z_q \cap \{x_a : a \in A\}| \ge 1$ and $|Z_q \cap \{y_b : b \in B\}| \ge 1$ for every $q \in \{1, \dots, Q\}$. In particular,
+\[
+\sdepth_S(I(G)^k) \ge 2.
+\]
+\end{theorem}
+
+Theorem~\ref{thm:main} answers Question~3.3 of~\cite{Fakhari2017} affirmatively and holds even when $G$ is disconnected (and possibly contains isolated vertices), as long as $|E| \ge 1$. Note that the stronger bigraded statement asserting $\sdepth_S(M) \ge 2$ for \emph{every} nonzero monomial ideal $M \subseteq \mathfrak{m}_A \mathfrak{m}_B$ is false; see Remark~\ref{rem:counterexample}.
+
+The proof of Theorem~\ref{thm:main} yields three immediate corollaries upon combining with~\cite{Fakhari2017}, \cite{Trung2016}, \cite{SVV1994}, and~\cite{Vasconcelos2005}:
+
+\begin{corollary}\label{cor:components}
+Let $\K$ be a field, let $G$ be a finite simple graph with at least one edge, and let $p$ be the number of bipartite connected components of $G$ (counting isolated vertices as bipartite connected components). Then for every integer $k \ge 1$,
+\[
+\sdepth_S(I(G)^k) \ge p + 1.
+\]
+\end{corollary}
+
+\begin{corollary}\label{cor:stanley}
+Let $\K$ be a field, let $G$ be a finite simple graph on $n = |V(G)|$ vertices with at least one edge, and let $p$ be the number of bipartite connected components of $G$ (counting isolated vertices). Then for every integer $k \ge n - 1$,
+\[
+\sdepth_S(I(G)^k) \ge \depth_S(I(G)^k) = p + 1,
+\]
+so $I(G)^k$ satisfies Stanley's inequality.
+\end{corollary}
+
+\begin{corollary}\label{cor:ic-conj}
+Let $\K$ be a field, let $G$ be a finite simple bipartite graph on $n = |V(G)|$ vertices with at least one edge, and let $k \ge 1$ be an integer. Then $I(G)^k$ is integrally closed and satisfies Conjecture~2.6 of Seyed~Fakhari~\cite{Fakhari2013a}:
+\[
+\sdepth_S(I(G)^k) \ge n - \ell(I(G)^k) + 1,
+\]
+where $\ell(I(G)^k)$ denotes the analytic spread of $I(G)^k$.
+\end{corollary}
+
+To maintain complete transparency about verification provenance, we explicitly separate three layers:
+\begin{enumerate}
+\item \emph{Analytical proof} (Sections~\ref{sec:lemmas}, \ref{sec:proof}, and~\ref{sec:corollaries}): Theorem~\ref{thm:main} is proved completely analytically using K\"onig's theorem on finite bipartite graphs; Corollaries~\ref{cor:components}, \ref{cor:stanley}, and~\ref{cor:ic-conj} invoke the cited theorems of~\cite{Fakhari2017, Trung2016, SVV1994, Vasconcelos2005}.
+\item \emph{Pure-\texttt{Init} Lean~4.36.0 formalization} (\texttt{lean/BipartiteSdepth.lean}, Section~\ref{sec:verification}): formalizes the discrete combinatorial core (modularity, submodularity, unit-bump bounds, nonemptiness and unique maximum minimizer $T^*$, upward closure, coordinate capping at $k$, and uniqueness/existence in stabilized monotone ray filtrations) in full generality for all finite graphs and weights, plus kernel-decided checks of explicit finite Stanley decompositions for $K_2$ ($k=1$), $P_4$ ($k=2$), and $C_4$ ($k=2$). K\"onig's theorem, Dickson's lemma, and the commutative-algebraic bridges are \emph{not} formalized in Lean.
+\item \emph{Exact finite computational verification} (Section~\ref{sec:verification}, Table~\ref{tab:witnesses}): Python scripts using pure integer and \texttt{Fraction} arithmetic (zero \texttt{float}) construct and exhaustively certify explicit bigraded Stanley decompositions for 13 finite witness pairs $(G, k)$, independently checking weighted K\"onig-Egerv\'ary equality via Kuhn's augmenting-path matching algorithm, bounding-box coverage, pairwise disjointness, exact rational Hilbert series evaluation, and 50-digit \texttt{mpmath} parity.
+\end{enumerate}
+
+\section{Combinatorial and Monomial Preliminaries}\label{sec:lemmas}
+
+Fix a field $\K$, a finite simple bipartite graph $G = (A \sqcup B, E)$ with $|E| \ge 1$, and an integer $k \ge 1$. Write $A = \{a_1, \dots, a_r\}$ and $B = \{b_1, \dots, b_s\}$, with $r \ge 1$ and $s \ge 1$. Let $x_i = x_{a_i}$ and $y_j = y_{b_j}$. For any weight vector $\alpha \in \N^A$ and any subset $U \subseteq A$, write $\alpha(U) := \sum_{a_i \in U} \alpha_i$; similarly, for $\beta \in \N^B$ and $V \subseteq B$, write $\beta(V) := \sum_{b_j \in V} \beta_j$ (with empty sums equal to $0$).
+
+For each $\alpha \in \N^A$, define the \emph{slice ideal}
+\[
+J_\alpha := \{ f \in S_B : x^\alpha f \in I(G)^k \} \subseteq S_B.
+\]
+Because $I(G)^k$ is a monomial ideal, $J_\alpha$ is a monomial ideal of $S_B$ (possibly zero).
+
+\begin{lemma}[Weighted K\"onig-Egerv\'ary barrier and capping]\label{lem:konig}
+For any $\alpha \in \N^A$, $\beta \in \N^B$, and $T \subseteq B$, define the barrier function
+\[
+f_{\alpha, \beta}(T) := \beta(B \setminus T) + \alpha(N_G(T)).
+\]
+Let $e_1 \in \N^A$ be the first standard basis vector (corresponding to $a_1$). Then:
+\begin{enumerate}
+\item[(a)] $y^\beta \in J_\alpha$ if and only if $\min_{T \subseteq B} f_{\alpha, \beta}(T) \ge k$.
+\item[(b)] If $\alpha \le \alpha'$ coordinatewise, then $J_\alpha \subseteq J_{\alpha'}$. Moreover, defining $\bar{\alpha} \in \{0, \dots, k\}^A$ by $\bar{\alpha}_i := \min(\alpha_i, k)$, we have $J_\alpha = J_{\bar{\alpha}}$.
+\item[(c)] \emph{Submodularity:} for all $T_1, T_2 \subseteq B$,
+\[
+f_{\alpha, \beta}(T_1 \cup T_2) + f_{\alpha, \beta}(T_1 \cap T_2) \le f_{\alpha, \beta}(T_1) + f_{\alpha, \beta}(T_2).
+\]
+\item[(d)] \emph{Unit bump:} for every $T \subseteq B$,
+\[
+f_{\alpha + e_1, \beta}(T) = f_{\alpha, \beta}(T) + \one_{a_1 \in N_G(T)}.
+\]
+\item[(e)] \emph{Coordinate capping on $T$:} for any $T \subseteq B$ and $\beta \in \N^B$, define $\operatorname{cap}_{T, k}(\beta) \in \N^B$ by
+\[
+\bigl(\operatorname{cap}_{T, k}(\beta)\bigr)_j :=
+\begin{cases}
+\min(\beta_j, k) & \text{if } b_j \in T, \\
+\beta_j & \text{if } b_j \in B \setminus T.
+\end{cases}
+\]
+Then for every $S \subseteq B$:
+\begin{enumerate}
+\item[(i)] $f_{\alpha, \operatorname{cap}_{T, k}(\beta)}(S) \le f_{\alpha, \beta}(S)$, and either $f_{\alpha, \operatorname{cap}_{T, k}(\beta)}(S) = f_{\alpha, \beta}(S)$ or $f_{\alpha, \operatorname{cap}_{T, k}(\beta)}(S) \ge k$;
+\item[(ii)] $f_{\alpha, \beta}(S) \ge k \iff f_{\alpha, \operatorname{cap}_{T, k}(\beta)}(S) \ge k$;
+\item[(iii)] if $\min_{S' \subseteq B} f_{\alpha, \beta}(S') = k - 1$, then $\min_{S' \subseteq B} f_{\alpha, \operatorname{cap}_{T, k}(\beta)}(S') = k - 1$, and for every $S \subseteq B$, $f_{\alpha, \operatorname{cap}_{T, k}(\beta)}(S) = k - 1 \iff f_{\alpha, \beta}(S) = k - 1$.
+\end{enumerate}
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(a) Construct the finite simple twin-expanded bipartite graph $H(\alpha, \beta)$ on disjoint vertex sets
+\[
+V_A(\alpha) := \bigsqcup_{i=1}^r \bigl(\{a_i\} \times [\alpha_i]\bigr), \qquad
+V_B(\beta) := \bigsqcup_{j=1}^s \bigl(\{b_j\} \times [\beta_j]\bigr),
+\]
+where $(a_i, p)$ is adjacent to $(b_j, q)$ whenever $\{a_i, b_j\} \in E$. A monomial $x^\alpha y^\beta$ belongs to $I(G)^k$ if and only if it is divisible by a product of $k$ (not necessarily distinct) edge monomials $x_i y_j$ ($\{a_i, b_j\} \in E$), that is, there exist integers $m_e \ge 0$ ($e \in E$) with $\sum_{e \in E} m_e = k$, $\sum_{e \ni a_i} m_e \le \alpha_i$ for all $i$, and $\sum_{e \ni b_j} m_e \le \beta_j$ for all $j$. Such multiplicities exist if and only if $H(\alpha, \beta)$ contains a matching of size $k$ (choose $m_e$ disjoint pairs of copies of the endpoints of each edge $e$, and conversely count how many edges of a matching join copies of $a_i$ to copies of $b_j$). Thus $y^\beta \in J_\alpha \iff \nu(H(\alpha, \beta)) \ge k$, where $\nu$ denotes maximum matching size.
+
+By K\"onig's theorem on the finite bipartite graph $H(\alpha, \beta)$, we have $\nu(H(\alpha, \beta)) = \tau(H(\alpha, \beta))$, the minimum size of a vertex cover. We show that $\tau(H(\alpha, \beta)) = \min_{T \subseteq B} f_{\alpha, \beta}(T)$.
+
+First, for any $T \subseteq B$, the set
+\[
+C(T) := \Bigl(\bigcup_{b_j \in B \setminus T} \bigl(\{b_j\} \times [\beta_j]\bigr)\Bigr) \cup \Bigl(\bigcup_{a_i \in N_G(T)} \bigl(\{a_i\} \times [\alpha_i]\bigr)\Bigr)
+\]
+is a vertex cover of $H(\alpha, \beta)$: every edge $\{(a_i, p), (b_j, q)\}$ either satisfies $b_j \notin T$ (hence is covered by $(b_j, q) \in C(T)$) or satisfies $b_j \in T$, which forces $a_i \in N_G(T)$ (hence is covered by $(a_i, p) \in C(T)$). Since $|C(T)| = f_{\alpha, \beta}(T)$, we obtain $\tau(H(\alpha, \beta)) \le \min_{T \subseteq B} f_{\alpha, \beta}(T)$.
+
+Conversely, let $C = C_A \sqcup C_B$ be a minimum vertex cover of $H(\alpha, \beta)$ with $C_A \subseteq V_A(\alpha)$ and $C_B \subseteq V_B(\beta)$. Define
+\[
+T := \bigl\{b_j \in B : \beta_j \ge 1 \text{ and } \{b_j\} \times [\beta_j] \not\subseteq C_B\bigr\}.
+\]
+For every $b_j \in B \setminus T$, either $\beta_j = 0$ (so $\{b_j\} \times [\beta_j] = \emptyset \subseteq C_B$) or $\{b_j\} \times [\beta_j] \subseteq C_B$. For every $b_j \in T$, there exists $q_j \in [\beta_j]$ with $(b_j, q_j) \notin C_B$; then for every $a_i \in N_G(b_j)$ and every $p \in [\alpha_i]$, the edge $\{(a_i, p), (b_j, q_j)\}$ must be covered by $(a_i, p)$, so $\{a_i\} \times [\alpha_i] \subseteq C_A$. Taking the union over all $b_j \in T$ gives $\bigcup_{a_i \in N_G(T)} (\{a_i\} \times [\alpha_i]) \subseteq C_A$. Hence $C(T) \subseteq C$, and therefore $f_{\alpha, \beta}(T) = |C(T)| \le |C| = \tau(H(\alpha, \beta))$. This proves (a).
+
+(b) Monotonicity follows from (a) since $\alpha \le \alpha'$ implies $f_{\alpha, \beta}(T) \le f_{\alpha', \beta}(T)$ for all $T \subseteq B$. For capping, $J_{\bar{\alpha}} \subseteq J_\alpha$ by monotonicity. Conversely, if $x^\alpha y^\beta \in I(G)^k$, then $x^\alpha y^\beta$ is divisible by a product of $k$ edge monomials; this product has degree at most $k$ in every variable, so its $A$-exponent vector is coordinatewise at most $\bar{\alpha}$. Thus $x^{\bar{\alpha}} y^\beta \in I(G)^k$, i.e., $y^\beta \in J_{\bar{\alpha}}$.
+
+(c) The map $T \mapsto \beta(B \setminus T)$ is modular:
+\[
+\beta\bigl(B \setminus (T_1 \cup T_2)\bigr) + \beta\bigl(B \setminus (T_1 \cap T_2)\bigr) = \beta(B \setminus T_1) + \beta(B \setminus T_2),
+\]
+because each $b_j \in B$ contributes the same multiplicity to both sides. For the neighborhood term, we have $N_G(T_1 \cup T_2) = N_G(T_1) \cup N_G(T_2)$ and $N_G(T_1 \cap T_2) \subseteq N_G(T_1) \cap N_G(T_2)$. Since $\alpha_i \ge 0$ for all $i$,
+\begin{multline*}
+\alpha\bigl(N_G(T_1 \cup T_2)\bigr) + \alpha\bigl(N_G(T_1 \cap T_2)\bigr) \\
+\le \alpha\bigl(N_G(T_1) \cup N_G(T_2)\bigr) + \alpha\bigl(N_G(T_1) \cap N_G(T_2)\bigr)
+= \alpha(N_G(T_1)) + \alpha(N_G(T_2)).
+\end{multline*}
+Adding the modular identity and this inequality yields (c).
+
+(d) Immediate from the definition of $f_{\alpha, \beta}(T)$ since replacing $\alpha$ by $\alpha + e_1$ leaves $\beta(B \setminus T)$ unchanged and adds $1$ to $\alpha(N_G(T))$ precisely when $a_1 \in N_G(T)$.
+
+(e) Let $\tilde{\beta} := \operatorname{cap}_{T, k}(\beta)$. Since $\tilde{\beta}_j \le \beta_j$ for all $j$, we have $f_{\alpha, \tilde{\beta}}(S) \le f_{\alpha, \beta}(S)$. If there is no $b_j \in T \setminus S$ with $\beta_j > k$, then $\tilde{\beta}_j = \beta_j$ for all $b_j \in B \setminus S$, so $f_{\alpha, \tilde{\beta}}(S) = f_{\alpha, \beta}(S)$. Otherwise, pick $b_j \in T \setminus S$ with $\beta_j > k$; then $\tilde{\beta}_j = k$, so $f_{\alpha, \tilde{\beta}}(S) \ge \tilde{\beta}(B \setminus S) \ge \tilde{\beta}_j = k$. This proves (i).
+
+Part (ii) follows immediately from (i): if $f_{\alpha, \beta}(S) \ge k$, then either $f_{\alpha, \tilde{\beta}}(S) = f_{\alpha, \beta}(S) \ge k$ or $f_{\alpha, \tilde{\beta}}(S) \ge k$ directly; conversely, $f_{\alpha, \tilde{\beta}}(S) \ge k$ implies $f_{\alpha, \beta}(S) \ge f_{\alpha, \tilde{\beta}}(S) \ge k$.
+
+For (iii), assume $f_{\alpha, \beta}(S) \ge k - 1$ for all $S \subseteq B$. By (i), for each $S \subseteq B$ either $f_{\alpha, \tilde{\beta}}(S) = f_{\alpha, \beta}(S) \ge k - 1$ or $f_{\alpha, \tilde{\beta}}(S) \ge k > k - 1$. In both cases $f_{\alpha, \tilde{\beta}}(S) \ge k - 1$, and equality $f_{\alpha, \tilde{\beta}}(S) = k - 1$ rules out the second alternative and forces $f_{\alpha, \beta}(S) = f_{\alpha, \tilde{\beta}}(S) = k - 1$. Conversely, if $f_{\alpha, \beta}(S) = k - 1$, then $k - 1 \le f_{\alpha, \tilde{\beta}}(S) \le f_{\alpha, \beta}(S) = k - 1$. Thus the minimum value remains $k - 1$ and the set of minimizers is unchanged.
+\end{proof}
+
+We also record the elementary 1-dimensional ray-partition lemma for nonzero monomial ideals.
+
+\begin{lemma}[Ray partition]\label{lem:ray}
+Let $R = \K[z_1, \dots, z_m]$ with $m \ge 1$, and let $M \subseteq R$ be a nonzero monomial ideal whose minimal monomial generators have degree at most $d$ in every variable $z_2, \dots, z_m$ (for some integer $d \ge 0$). Then $M$ admits a finite Stanley decomposition $M = \bigoplus_{q=1}^Q v_q \K[W_q]$ with $W_q \subseteq \{z_1, \dots, z_m\}$ and $|W_q| \ge 1$ for every $q$.
+\end{lemma}
+
+\begin{proof}
+For each tuple $\gamma = (\gamma_2, \dots, \gamma_m) \in \{0, \dots, d\}^{m-1}$ (a single empty tuple when $m = 1$), set
+\[
+W(\gamma) := \{z_1\} \cup \{z_j : 2 \le j \le m \text{ and } \gamma_j = d\}.
+\]
+Clearly $|W(\gamma)| \ge 1$. Every monomial $z^\beta \in R$ determines a unique tuple $\gamma \in \{0, \dots, d\}^{m-1}$ via $\gamma_j = \min(\beta_j, d)$ for $2 \le j \le m$, and satisfies $\beta_j \ge \gamma_j$ with strict inequality possible only when $\gamma_j = d$ (i.e., $z_j \in W(\gamma)$). Moreover, because every minimal generator of $M$ has degree at most $d$ in each $z_j$ ($j \ge 2$), a minimal generator divides $z^\beta$ if and only if it divides $z_1^{\beta_1} z_2^{\gamma_2} \cdots z_m^{\gamma_m}$. Thus $z^\beta \in M$ if and only if $z_1^{\beta_1} z_2^{\gamma_2} \cdots z_m^{\gamma_m} \in M$.
+
+For each $\gamma \in \{0, \dots, d\}^{m-1}$ such that $\{c \in \N : z_1^c z_2^{\gamma_2} \cdots z_m^{\gamma_m} \in M\}$ is nonempty, let $c_\gamma$ be its least element. Because $M$ is an ideal, $z_1^{\beta_1} z_2^{\gamma_2} \cdots z_m^{\gamma_m} \in M$ holds if and only if $\beta_1 \ge c_\gamma$. Therefore
+\[
+M = \bigoplus_{\gamma} z_1^{c_\gamma} z_2^{\gamma_2} \cdots z_m^{\gamma_m} \K[W(\gamma)],
+\]
+summed over the nonempty cells (there is at least one since $M \neq 0$, and at most $(d + 1)^{m-1}$ in total). Each summand is free over $\K[W(\gamma)]$ and has dimension $|W(\gamma)| \ge 1$.
+\end{proof}
+
+\section{Proof of \texorpdfstring{Theorem~\ref{thm:main}}{Theorem 1}}\label{sec:proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+Write $A = \{a_1, \dots, a_r\}$ and $B = \{b_1, \dots, b_s\}$. Since $|E| \ge 1$, both $r \ge 1$ and $s \ge 1$. (No connectivity assumption is needed.) Note also that $I(G)^k \neq 0$ because $x_i^k y_j^k \in I(G)^k$ for any edge $\{a_i, b_j\} \in E$.
+
+\medskip
+\noindent\textbf{Step 1: Ray decomposition in the $A$-variables.}
+For each tuple $\alpha' = (\alpha'_2, \dots, \alpha'_r) \in \{0, \dots, k\}^{r-1}$ (a single empty tuple when $r = 1$), define
+\[
+Z_A(\alpha') := \{x_1\} \cup \{x_i : 2 \le i \le r \text{ and } \alpha'_i = k\}.
+\]
+Every exponent vector $\gamma = (\gamma_1, \gamma') \in \N^A$ uniquely determines $\alpha' \in \{0, \dots, k\}^{r-1}$ by $\alpha'_i = \min(\gamma_i, k)$ for $2 \le i \le r$, and satisfies $\gamma_i - \alpha'_i > 0 \implies x_i \in Z_A(\alpha')$. For fixed $\alpha'$, set
+\[
+J_{-1}(\alpha') := 0, \qquad J_t(\alpha') := J_{(t, \alpha')} \subseteq S_B \quad (0 \le t \le k).
+\]
+By Lemma~\ref{lem:konig}(b), we have $J_{(\gamma_1, \gamma')} = J_{(\min(\gamma_1, k), \alpha')} = J_{\min(\gamma_1, k)}(\alpha')$, and the ideals form a chain
+\[
+0 = J_{-1}(\alpha') \subseteq J_0(\alpha') \subseteq J_1(\alpha') \subseteq \dots \subseteq J_k(\alpha').
+\]
+Consequently, a monomial $x^\gamma y^\beta$ (with $\gamma$ assigned to $\alpha'$) lies in $I(G)^k$ if and only if $y^\beta \in J_{\min(\gamma_1, k)}(\alpha')$, which holds if and only if there exists a (necessarily unique) index $t \in \{0, \dots, k\}$ such that
+\[
+y^\beta \in J_t(\alpha') \setminus J_{t-1}(\alpha') \quad \text{and} \quad t \le \min(\gamma_1, k).
+\]
+Since $t \le k$, the condition $t \le \min(\gamma_1, k)$ is equivalent to $t \le \gamma_1$. Letting $\mathcal{D}_t(\alpha') := \{\beta \in \N^B : y^\beta \in J_t(\alpha') \setminus J_{t-1}(\alpha')\}$, this yields a disjoint partition of the monomials of $I(G)^k$ as a $\K$-vector space direct sum:
+\begin{equation}\label{eq:A-decomp}
+I(G)^k = \bigoplus_{\alpha' \in \{0, \dots, k\}^{r-1}} \bigoplus_{t=0}^{k} \Bigl( x_1^t x^{\alpha'} \K[Z_A(\alpha')] \otimes_\K \bigoplus_{\beta \in \mathcal{D}_t(\alpha')} \K \cdot y^\beta \Bigr).
+\end{equation}
+Notice that $|Z_A(\alpha')| \ge 1$ for every $\alpha'$. Therefore, to obtain a finite Stanley decomposition of $I(G)^k$ with $|Z_q \cap \{x_1, \dots, x_r\}| \ge 1$ and $|Z_q \cap \{y_1, \dots, y_s\}| \ge 1$ for every space, it suffices to show that for every fixed $\alpha' \in \{0, \dots, k\}^{r-1}$ and every $t \in \{0, \dots, k\}$ with $\mathcal{D}_t(\alpha') \neq \emptyset$, the $\K$-subspace
+\[
+V_t(\alpha') := \bigoplus_{\beta \in \mathcal{D}_t(\alpha')} \K \cdot y^\beta \subseteq S_B
+\]
+admits a finite direct sum decomposition into Stanley spaces $y^\delta \K[W]$ with $W \subseteq \{y_1, \dots, y_s\}$ and $|W| \ge 1$.
+
+\medskip
+\noindent\textbf{Step 2: The case $t = 0$.}
+Here $\mathcal{D}_0(\alpha')$ is the set of exponent vectors of monomials in the nonzero monomial ideal $J_0(\alpha') \subseteq S_B$. Since $S_B$ is Noetherian, $J_0(\alpha')$ has finitely many minimal monomial generators (in fact, by Lemma~\ref{lem:konig}(e) applied with $T = B$, all minimal generators have degree at most $k$ in every variable). Applying Lemma~\ref{lem:ray} to $J_0(\alpha')$ with $d = k$ gives a finite Stanley decomposition of $V_0(\alpha')$ in which every space has $|W| \ge 1$.
+
+\medskip
+\noindent\textbf{Step 3: The case $1 \le t \le k$ via the unique maximum barrier minimizer.}
+Fix $\alpha' \in \{0, \dots, k\}^{r-1}$ and $t \in \{1, \dots, k\}$ with $\mathcal{D} := \mathcal{D}_t(\alpha') \neq \emptyset$. Set $\alpha := (t - 1, \alpha') \in \N^A$, so that $(t, \alpha') = \alpha + e_1$, $J_{t-1}(\alpha') = J_\alpha$, and $J_t(\alpha') = J_{\alpha + e_1}$.
+
+Let $\beta \in \mathcal{D}$, i.e., $y^\beta \in J_{\alpha + e_1} \setminus J_\alpha$. By Lemma~\ref{lem:konig}(a),
+\[
+\min_{S \subseteq B} f_{\alpha, \beta}(S) \le k - 1 \qquad \text{and} \qquad \min_{S \subseteq B} f_{\alpha + e_1, \beta}(S) \ge k.
+\]
+By Lemma~\ref{lem:konig}(d), $f_{\alpha + e_1, \beta}(S) \le f_{\alpha, \beta}(S) + 1$ for every $S \subseteq B$. Hence
+\begin{equation}\label{eq:exact-gap}
+\min_{S \subseteq B} f_{\alpha, \beta}(S) = k - 1 \qquad \text{and} \qquad \min_{S \subseteq B} f_{\alpha + e_1, \beta}(S) = k.
+\end{equation}
+Let $\mathcal{M}(\beta) := \{S \subseteq B : f_{\alpha, \beta}(S) = k - 1\}$ be the nonempty family of minimizers of $f_{\alpha, \beta}$. Two crucial properties hold:
+\begin{enumerate}
+\item[(P1)] \emph{Nonemptiness:} For every $S \in \mathcal{M}(\beta)$, Lemma~\ref{lem:konig}(d) and~\eqref{eq:exact-gap} yield
+\[
+k \le f_{\alpha + e_1, \beta}(S) = (k - 1) + \one_{a_1 \in N_G(S)},
+\]
+so $a_1 \in N_G(S)$. In particular, $S \neq \emptyset$ (since $N_G(\emptyset) = \emptyset$).
+\item[(P2)] \emph{Unique maximum minimizer:} If $S_1, S_2 \in \mathcal{M}(\beta)$, then by submodularity (Lemma~\ref{lem:konig}(c)),
+\[
+f_{\alpha, \beta}(S_1 \cup S_2) + f_{\alpha, \beta}(S_1 \cap S_2) \le f_{\alpha, \beta}(S_1) + f_{\alpha, \beta}(S_2) = 2(k - 1).
+\]
+Since both terms on the left are at least $k - 1$, both must equal $k - 1$; hence $S_1 \cup S_2 \in \mathcal{M}(\beta)$. Because $B$ is finite and $\mathcal{M}(\beta) \neq \emptyset$, the union $T^*(\beta) := \bigcup_{S \in \mathcal{M}(\beta)} S$ belongs to $\mathcal{M}(\beta)$ and is the unique maximum minimizer of $f_{\alpha, \beta}$. By (P1), $T^*(\beta) \neq \emptyset$.
+\end{enumerate}
+
+Partition $\mathcal{D}$ into the finitely many (at most $2^s - 1$) disjoint classes
+\[
+\mathcal{S}_T := \{\beta \in \mathcal{D} : T^*(\beta) = T\} \qquad (\emptyset \neq T \subseteq B).
+\]
+Fix a nonempty subset $T \subseteq B$ such that $\mathcal{S}_T \neq \emptyset$. For every $\beta \in \mathcal{S}_T$, we have $f_{\alpha, \beta}(T) = k - 1$, so
+\[
+\beta(B \setminus T) = d_T := k - 1 - \alpha(N_G(T)).
+\]
+In particular $d_T \ge 0$ (and if $T = B$, then necessarily $d_B = 0$ since $\beta(\emptyset) = 0$). Therefore the restricted tuple $\delta = \beta|_{B \setminus T}$ lies in the finite set
+\[
+\Delta_T := \Bigl\{\delta \in \N^{B \setminus T} : \sum_{b_j \in B \setminus T} \delta_j = d_T\Bigr\}
+\]
+(where for $T = B$ and $d_B = 0$, $\Delta_B$ is a singleton containing the empty tuple).
+
+For each $\delta \in \Delta_T$, write $(\delta, \gamma) \in \N^B$ for the exponent vector agreeing with $\delta$ on $B \setminus T$ and with $\gamma \in \N^T$ on $T$, and define the fiber
+\[
+U_{T, \delta} := \{\gamma \in \N^T : (\delta, \gamma) \in \mathcal{S}_T\}.
+\]
+Suppose $U_{T, \delta} \neq \emptyset$. We verify two closure properties of $U_{T, \delta}$:
+\begin{enumerate}
+\item[(C1)] \emph{Upward closure:} Let $\gamma \in U_{T, \delta}$ and $\eta \in \N^T$. Set $\beta := (\delta, \gamma)$ and $\beta' := (\delta, \gamma + \eta)$. For every $S \subseteq B$,
+\[
+f_{\alpha, \beta'}(S) = f_{\alpha, \beta}(S) + \eta(T \setminus S) \ge f_{\alpha, \beta}(S) \ge k - 1.
+\]
+At $S = T$, we have $T \setminus T = \emptyset$, so $f_{\alpha, \beta'}(T) = f_{\alpha, \beta}(T) = k - 1$. If $f_{\alpha, \beta'}(S) = k - 1$, then $f_{\alpha, \beta}(S) = k - 1$, so $S \subseteq T^*(\beta) = T$. Thus $\min_S f_{\alpha, \beta'}(S) = k - 1$ and $T^*(\beta') = T$. Likewise, for every $S \subseteq B$,
+\[
+f_{\alpha + e_1, \beta'}(S) = f_{\alpha + e_1, \beta}(S) + \eta(T \setminus S) \ge f_{\alpha + e_1, \beta}(S) \ge k,
+\]
+so $\min_S f_{\alpha + e_1, \beta'}(S) \ge k$. By Lemma~\ref{lem:konig}(a), $\beta' \in \mathcal{D}$ and $T^*(\beta') = T$, i.e., $\gamma + \eta \in U_{T, \delta}$.
+\item[(C2)] \emph{Coordinate capping at $k$:} For any $\gamma \in U_{T, \delta}$, define $\bar{\gamma} \in \{0, \dots, k\}^T$ by $\bar{\gamma}_j := \min(\gamma_j, k)$ for $b_j \in T$. Then $(\delta, \bar{\gamma}) = \operatorname{cap}_{T, k}(\delta, \gamma)$. By Lemma~\ref{lem:konig}(e)(iii), $f_{\alpha, (\delta, \bar{\gamma})}$ has minimum value $k - 1$ and the exact same minimizers as $f_{\alpha, (\delta, \gamma)}$, so $T^*(\delta, \bar{\gamma}) = T$. By Lemma~\ref{lem:konig}(e)(ii), $f_{\alpha + e_1, (\delta, \bar{\gamma})}(S) \ge k$ for all $S \subseteq B$. Thus $(\delta, \bar{\gamma}) \in \mathcal{S}_T$, i.e., $\bar{\gamma} \in U_{T, \delta}$.
+\end{enumerate}
+
+By (C1), the $\K$-span $M_{T, \delta} := \bigoplus_{\gamma \in U_{T, \delta}} \K \cdot y^\gamma$ is a nonzero monomial ideal of the polynomial ring $R_T := \K[y_b : b \in T]$. By (C2), every minimal monomial generator of $M_{T, \delta}$ has degree at most $k$ in every variable $y_b$ ($b \in T$): indeed, if $\gamma \in U_{T, \delta}$ had some coordinate $\gamma_j > k$, then $\bar{\gamma} \in U_{T, \delta}$ would satisfy $\bar{\gamma} \le \gamma$ and $\bar{\gamma} \neq \gamma$, so $y^\gamma$ would not be minimal. Since $T \neq \emptyset$, Lemma~\ref{lem:ray} (with $d = k$) yields a finite Stanley decomposition
+\[
+M_{T, \delta} = \bigoplus_{q=1}^{Q_{T, \delta}} y^{\gamma_q} \K[W_q], \qquad W_q \subseteq \{y_b : b \in T\}, \quad |W_q| \ge 1.
+\]
+Multiplying by $y^\delta$ (supported on $B \setminus T$, disjoint from $T$) and taking the finite direct sum over all nonempty $T \subseteq B$ and all $\delta \in \Delta_T$ with $U_{T, \delta} \neq \emptyset$ gives a finite direct sum decomposition
+\[
+V_t(\alpha') = \bigoplus_{\emptyset \neq T \subseteq B} \bigoplus_{\substack{\delta \in \Delta_T \\ U_{T, \delta} \neq \emptyset}} \bigoplus_{q=1}^{Q_{T, \delta}} y^\delta y^{\gamma_q} \K[W_q],
+\]
+in which every space satisfies $W_q \subseteq \{y_1, \dots, y_s\}$ and $|W_q| \ge 1$.
+
+Substituting the decompositions from Steps~2 and~3 into~\eqref{eq:A-decomp} produces a finite Stanley decomposition of $I(G)^k$ in which every Stanley space has the form
+\[
+u_q \K[Z_q] = x_1^t x^{\alpha'} y^\delta y^{\gamma_q} \K[Z_A(\alpha') \cup W_q],
+\]
+with $|Z_q \cap \{x_1, \dots, x_r\}| = |Z_A(\alpha')| \ge 1$ and $|Z_q \cap \{y_1, \dots, y_s\}| = |W_q| \ge 1$. In particular, $|Z_q| = |Z_A(\alpha')| + |W_q| \ge 2$ for every $q$, so $\sdepth_S(I(G)^k) \ge 2$.
+\end{proof}
+
+\begin{remark}\label{rem:counterexample}
+One might wonder whether Theorem~\ref{thm:main} holds for arbitrary nonzero monomial ideals $M \subseteq \mathfrak{m}_A \mathfrak{m}_B$, where $\mathfrak{m}_A = (x_1, \dots, x_r)$ and $\mathfrak{m}_B = (y_1, \dots, y_s)$. It does not. For $r = s = 2$, consider
+\[
+M = \mathfrak{m}_A^3 \mathfrak{m}_B^2 + \mathfrak{m}_A^2 \mathfrak{m}_B^3 \subseteq \K[x_1, x_2, y_1, y_2].
+\]
+Its minimal generators are the $4 \cdot 3 + 3 \cdot 4 = 24$ monomials of degree $5$ with bidegree $(3, 2)$ or $(2, 3)$, so $\dim_\K M_5 = 24$. On the other hand, $M_6$ consists of monomials of bidegree $(4, 2)$, $(3, 3)$, or $(2, 4)$, so $\dim_\K M_6 = 5 \cdot 3 + 4 \cdot 4 + 3 \cdot 5 = 46$. In any Stanley decomposition of $M$ of Stanley depth at least $2$, each of the $24$ minimal generators in degree $5$ must be the generator of a distinct Stanley space of dimension at least $2$, contributing at least $24 \cdot 2 = 48$ linearly independent monomials to $M_6$, contradicting $\dim_\K M_6 = 46$. Thus $\sdepth(M) = 1$. The proof of Theorem~\ref{thm:main} exploits the specific weighted K\"onig-Egerv\'ary barrier structure of $I(G)^k$, which forces $T^*(\beta)$ to be nonempty and upward-closed.
+\end{remark}
+
+\section{Corollaries}\label{sec:corollaries}
+
+\begin{proof}[Proof of Corollary~\ref{cor:components}]
+If $G$ is non-bipartite, the inequality $\sdepth_S(I(G)^k) \ge p + 1$ is Corollary~3.2 of~\cite{Fakhari2017}. Now assume $G$ is bipartite. Since $G$ has at least one edge, choose a connected component $H$ of $G$ with $|E(H)| \ge 1$. Then $H$ is a connected bipartite graph with at least one edge, and $G \setminus V(H)$ has exactly $h = p - 1$ bipartite connected components (counting isolated vertices). Let $S' = \K[x_v : v \in V(H)]$. By Theorem~3.1 of~\cite{Fakhari2017} and Theorem~\ref{thm:main} applied to $H$ for each $1 \le l \le k$,
+\[
+\sdepth_S(I(G)^k) \ge \min_{1 \le l \le k} \bigl\{\sdepth_{S'}(I(H)^l)\bigr\} + (p - 1) \ge 2 + (p - 1) = p + 1. \qedhere
+\]
+\end{proof}
+
+\begin{proof}[Proof of Corollary~\ref{cor:stanley}]
+By Trung~\cite[Theorems~4.4 and~4.6]{Trung2016} (stated as Theorem~2.4 in~\cite{Fakhari2017}), for every integer $k \ge n - 1$ we have $\depth_S(S/I(G)^k) = p$. Because $G$ has at least one edge, $I(G)^k$ is a nonzero proper ideal and any bipartite component containing an edge has at least two vertices, so $p \le n - 1 < n = \depth_S(S)$. Applying the depth lemma to the short exact sequence
+\[
+0 \longrightarrow I(G)^k \longrightarrow S \longrightarrow S/I(G)^k \longrightarrow 0
+\]
+gives $\depth_S(I(G)^k) = \depth_S(S/I(G)^k) + 1 = p + 1$. Combining this equality with Corollary~\ref{cor:components} yields $\sdepth_S(I(G)^k) \ge p + 1 = \depth_S(I(G)^k)$.
+\end{proof}
+
+\begin{proof}[Proof of Corollary~\ref{cor:ic-conj}]
+Let $p$ be the number of bipartite connected components of $G$ (counting isolated vertices). By Simis, Vasconcelos, and Villarreal~\cite{SVV1994}, the edge ideal $I(G)$ of a bipartite graph is normal, meaning that $I(G)^k$ is integrally closed for every $k \ge 1$. Moreover, the fiber cone $\mathcal{R}(I(G)^k)/\mathfrak{m}\mathcal{R}(I(G)^k)$ is the $k$-th Veronese subring of $\mathcal{R}(I(G))/\mathfrak{m}\mathcal{R}(I(G))$ (where $\mathfrak{m}$ is the graded maximal ideal of $S$), so they have the same Krull dimension, i.e., $\ell(I(G)^k) = \ell(I(G))$. By~\cite[p.~50]{Vasconcelos2005} (cited in~\cite{Fakhari2017}), $\ell(I(G)) = n - p$. Hence Corollary~\ref{cor:components} gives
+\[
+\sdepth_S(I(G)^k) \ge p + 1 = n - (n - p) + 1 = n - \ell(I(G)^k) + 1. \qedhere
+\]
+\end{proof}
+
+\section{Formalization and Exact Computational Verification}\label{sec:verification}
+
+We emphasize again that Theorem~\ref{thm:main} is proved analytically in Section~\ref{sec:proof}. The formal and computational artifacts below independently check the discrete core and explicit finite witness decompositions.
+
+\subsection{Pure-\texorpdfstring{\texttt{Init}}{Init} Lean~4.36.0 formalization}
+
+The file \texttt{lean/BipartiteSdepth.lean} compiles cleanly under Lean~4.36.0 (\texttt{warningAsError = true}, zero Mathlib, zero \texttt{sorry}, zero \texttt{axiom}, zero \texttt{native\_decide}) and passes \texttt{lake env leanchecker --fresh BipartiteSdepth}. The audited declarations in \texttt{lean/AuditAxioms.lean} cover:
+\begin{itemize}\raggedright
+\item Modularity and submodularity (\texttt{betaOut\_modular}, \texttt{alphaIn\_submodular}, \texttt{barrier\_submodular}) for all finite bipartite graphs encoded by \texttt{adj : Nat -> Nat -> Bool} and all weight functions \texttt{alpha beta : Nat -> Nat}.
+\item Unit bump and minimizer nonemptiness (\texttt{barrier\_bump\_eq}, \texttt{barrier\_bump\_le}, \texttt{minimizer\_touches\_a0}, \texttt{minimizer\_nonempty}).
+\item Existence and uniqueness of the maximum minimizer $T^*$ (\texttt{maxMin\_exists}, \texttt{maxMin\_unique}).
+\item Upward closure and $T^*$-invariance (\texttt{upward\_closure\_preserves\_maxMin}, \texttt{upward\_closure\_preserves\_bump\_ge}).
+\item Coordinate capping at $k$ (\texttt{cap\_preserves\_maxMin}).
+\item Uniqueness and existence of the first index $t \le k$ in a stabilized monotone filtration (\texttt{firstTrue\_unique}, \texttt{ray\_filtration\_unique}).
+\item Kernel-decided validity and membership checks for explicit finite Stanley decompositions of $K_2$ at $k=1$ (1 space), $P_4$ at $k=2$ (12 spaces), and $C_4$ at $k=2$ (15 spaces): \texttt{certK2k1\_valid}, \texttt{certK2k1\_in\_power}, \texttt{certP4k2\_valid}, \texttt{certP4k2\_in\_power}, \texttt{certC4k2\_valid}, \texttt{certC4k2\_in\_power}.
+\end{itemize}
+\noindent Of the 20 declarations audited in \texttt{lean/AuditAxioms.lean}, 19 depend strictly on \texttt{[propext, Quot.sound]} (with all 6 finite certificate theorems depending on \texttt{[propext]} alone), and \texttt{maxMin\_exists} depends on \texttt{[propext, Classical.choice, Quot.sound]}. None uses \texttt{sorryAx}, custom axioms, or \texttt{Lean.ofReduceBool}.
+
+\emph{Honest scope limit:} The Lean module does \emph{not} formalize K\"onig's theorem, Dickson's lemma, the completeness/covering proof of the finite certificates (it verifies pairwise disjointness, bigraded dimension $|Z \cap A| \ge 1$, $|Z \cap B| \ge 1$, and barrier membership $\ge k$ of every generator), or the commutative-algebraic bridges used in Corollaries~\ref{cor:components}, \ref{cor:stanley}, and~\ref{cor:ic-conj}.
+
+\subsection{Exact zero-float Python verification}
+
+The script \texttt{verify/verify\_zero\_float.py} (pure integer and \texttt{fractions.Fraction} arithmetic; zero \texttt{float} AST nodes or imports) constructs explicit finite bigraded Stanley decompositions for the 13 witness pairs $(G, k)$ listed in Table~\ref{tab:witnesses}. In implementation, the script uses the equivalent two-part specialization of~\eqref{eq:A-decomp}: it separates the region $\mathcal{U} = \{\alpha \in \N^A : \max_{i \ge 2} \alpha_i \ge k\}$ (where $|Z_A(\alpha')| \ge 2$, applying Lemma~\ref{lem:ray} directly to each slice ideal $J_\alpha$) from $\mathcal{U}^c = \{\alpha \in \N^A : \alpha_i < k \text{ for all } i \ge 2\}$ (applying the barrier decomposition of Step~3 to each difference $J_t \setminus J_{t-1}$). For every witness pair in Table~\ref{tab:witnesses}, the script verifies:
+\begin{enumerate}
+\item every Stanley space satisfies $|Z_q \cap A| \ge 1$ and $|Z_q \cap B| \ge 1$ (hence $|Z_q| \ge 2$);
+\item all pairs of distinct Stanley spaces are algebraically disjoint;
+\item every generator lies in $I(G)^k$, checked independently via Kuhn's augmenting-path maximum matching on the twin-expanded graph $H(\alpha, \beta)$, confirming exact equality with $\min_{T \subseteq B} f_{\alpha, \beta}(T)$ on all tested grid points;
+\item exact membership agreement on the entire finite bounding box $[0, k+1]^n$ (or a documented smaller cap where indicated by the box count);
+\item exact equality of the multivariate rational Hilbert series $H_{I(G)^k}(t)$ and $\sum_{q=1}^Q t^{u_q} \prod_{c \in Z_q} (1 - t_c)^{-1}$ at an exact rational evaluation point.
+\end{enumerate}
+
+In addition, \texttt{verify/hp\_check.py} re-evaluates all 13 rational Hilbert series identities at 50 decimal digits of precision using \texttt{mpmath} at both rational and transcendental points, \texttt{tests/test\_suite.py} verifies all regression checks with \texttt{pytest -W error}, and \texttt{verify/check\_tex\_parity.py} parses Table~\ref{tab:witnesses} directly from this source file and asserts exact equality with \texttt{verify/results.json}.
+
+\begin{table}[htbp]
+\centering
+\caption{Exact zero-float witness verification across 13 finite pairs $(G, k)$. Columns report vertex count $n$, edge count $|E|$, power $k$, minimal generator count $\mu(I(G)^k)$, number of Stanley spaces $Q$ produced, minimum dimension $\min_q |Z_q|$ (every space in every case satisfies $|Z_q \cap A| \ge 1$ and $|Z_q \cap B| \ge 1$), number of bounding-box monomials checked, and number of $(\alpha, \beta)$ pairs where Kuhn augmenting-path matching matched the weighted K\"onig-Egerv\'ary barrier exactly.}
+\label{tab:witnesses}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Graph $G$ & $n$ & $|E|$ & $k$ & $\mu(I(G)^k)$ & $Q$ & $\min |Z_q|$ & Box & K\"onig \\
+\midrule
+% PARITY_TABLE_START
+$K_2$ & 2 & 1 & 1 & 1 & 1 & 2 & 4 & 9 \\
+$K_2$ & 2 & 1 & 3 & 1 & 1 & 2 & 4 & 25 \\
+$P_3$ & 3 & 2 & 3 & 4 & 4 & 2 & 38 & 40 \\
+$P_4$ & 4 & 3 & 2 & 6 & 12 & 2 & 153 & 81 \\
+$P_4$ & 4 & 3 & 3 & 10 & 22 & 2 & 320 & 120 \\
+$C_4$ & 4 & 4 & 2 & 9 & 15 & 2 & 169 & 81 \\
+$C_4$ & 4 & 4 & 3 & 16 & 28 & 2 & 361 & 120 \\
+$K_2 \sqcup v$ & 3 & 1 & 2 & 1 & 3 & 2 & 16 & 27 \\
+$K_2 \sqcup K_2$ & 4 & 2 & 2 & 3 & 9 & 2 & 137 & 81 \\
+$K_{2,3}$ & 5 & 6 & 2 & 18 & 45 & 2 & 780 & 120 \\
+$C_6$ & 6 & 6 & 1 & 6 & 23 & 3 & 664 & 100 \\
+$C_6$ & 6 & 6 & 2 & 21 & 139 & 2 & 3516 & 150 \\
+$C_6 + e$ & 6 & 7 & 2 & 26 & 150 & 2 & 3544 & 150 \\
+% PARITY_TABLE_END
+\bottomrule
+\end{tabular}
+\end{table}
+
+Note on $K_2 \sqcup v$: because the isolated vertex $v$ is placed inside the bipartition, Theorem~\ref{thm:main} directly yields a decomposition of dimension $2$ ($Q = 3$ spaces); adding the free isolated variable $x_v$ to every space recovers $\sdepth(I(K_2 \sqcup v)^2) \ge 3 = p + 1$ as in Corollary~\ref{cor:components}. Note also on $C_6$ at $k=1$: the constructed decomposition achieves minimum dimension $3$. Figure~\ref{fig:summary} displays the witness counts $Q$ and $\mu(I(G)^k)$ across all 13 cases.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{../figures/ray_partition_summary.pdf}
+\caption{Summary of the 13 exact zero-float witness decompositions in Table~\ref{tab:witnesses}: minimal generator count $\mu(I(G)^k)$ versus number of Stanley spaces $Q$ produced by the ray-partition construction, all achieving $|Z_q \cap A| \ge 1$ and $|Z_q \cap B| \ge 1$.}
+\label{fig:summary}
+\end{figure}
+
+\section{Conclusion}
+
+We have established unconditionally that for every field $\K$, every finite simple bipartite graph $G = (A \sqcup B, E)$ with $|E| \ge 1$, and every integer $k \ge 1$, the ideal $I(G)^k$ admits a finite Stanley decomposition in which every Stanley space contains at least one variable from $A$ and at least one variable from $B$, so $\sdepth_S(I(G)^k) \ge 2$. This resolves Question~3.3 of Seyed~Fakhari~\cite{Fakhari2017} affirmatively and yields the uniform bound $\sdepth_S(I(G)^k) \ge p + 1$ for every graph $G$ with at least one edge and $p$ bipartite connected components, Stanley's inequality for $I(G)^k$ whenever $k \ge |V(G)| - 1$, and Conjecture~2.6 of Seyed~Fakhari~\cite{Fakhari2013a} for all powers of edge ideals of bipartite graphs.
+
+\appendix
+
+\section{Self-Contained Referee Appendix}
+
+\subsection{Worked example: \texorpdfstring{$P_4$ with $k = 2$}{P4 with k = 2}}
+
+Let $G = P_4$ with bipartition $A = \{a_1, a_2\}$, $B = \{b_1, b_2\}$, variables $(x_1, x_2, y_1, y_2)$, and edges $\{a_1, b_1\}, \{a_2, b_1\}, \{a_2, b_2\}$. Then $I(G) = (x_1 y_1, x_2 y_1, x_2 y_2)$ and $I(G)^2$ has $\mu = 6$ minimal generators:
+\[
+x_2^2 y_2^2,\quad x_2^2 y_1 y_2,\quad x_2^2 y_1^2,\quad x_1 x_2 y_1 y_2,\quad x_1 x_2 y_1^2,\quad x_1^2 y_1^2.
+\]
+Here $k = 2$, so $\alpha' = (\alpha'_2) \in \{0, 1, 2\}$:
+\begin{itemize}
+\item For $\alpha'_2 = 2$: $Z_A(2) = \{x_1, x_2\}$, and $J_0(2) = (y_1^2, y_1 y_2, y_2^2) = J_1(2) = J_2(2)$. In the $\mathcal{U} \sqcup \mathcal{U}^c$ certificate \texttt{certP4k2} produced by \texttt{verify\_zero\_float.py} (and kernel-checked in Lean), the region $\alpha_2 \ge 2$ splits by $\alpha_1 \in \{0, 1, 2\}$ (with $\alpha_1 = 2$ absorbing all $\alpha_1 \ge 2$), and Lemma~\ref{lem:ray} splits each copy of $J_0(2)$ along $y_1$ into $y_1^2 \K[y_1]$, $y_1 y_2 \K[y_1]$, and $y_2^2 \K[y_1, y_2]$, yielding $3 \times 3 = 9$ spaces:
+\[
+\begin{aligned}
+&(0,2,2,0)\,Z{=}\{x_2,y_1\},\quad (0,2,1,1)\,Z{=}\{x_2,y_1\},\quad (0,2,0,2)\,Z{=}\{x_2,y_1,y_2\},\\
+&(1,2,2,0)\,Z{=}\{x_2,y_1\},\quad (1,2,1,1)\,Z{=}\{x_2,y_1\},\quad (1,2,0,2)\,Z{=}\{x_2,y_1,y_2\},\\
+&(2,2,2,0)\,Z{=}\{x_1,x_2,y_1\},\quad (2,2,1,1)\,Z{=}\{x_1,x_2,y_1\},\quad (2,2,0,2)\,Z{=}\{x_1,x_2,y_1,y_2\}.
+\end{aligned}
+\]
+(Note that the unified partition~\eqref{eq:A-decomp} gives the even shorter equivalent decomposition of $\alpha_2 \ge 2$ into $3$ spaces by replacing each triple with $x_2^2 y^\beta \K[x_1, x_2, W]$.)
+\item For $\alpha'_2 = 0$: $Z_A(0) = \{x_1\}$, $J_0(0) = J_1(0) = 0$, and $J_2(0) = (y_1^2)$. At $t = 2$, we have $\alpha = (1, 0)$. For every $\beta$ with $\beta_1 \ge 2$, the barrier values satisfy $f_{\alpha,\beta}(\emptyset) = \beta_1 + \beta_2 \ge 2$, $f_{\alpha,\beta}(\{b_1\}) = \beta_2 + 1 \ge 1$, $f_{\alpha,\beta}(\{b_2\}) = \beta_1 \ge 2$, and $f_{\alpha,\beta}(\{b_1, b_2\}) = \alpha_1 + \alpha_2 = 1$, while $f_{\alpha + e_1, \beta}(S) \ge 2$ for all $S$. Thus $T^*(\beta) = B = \{b_1, b_2\}$ with $d_B = 1 - 1 = 0$, and the fiber $U_{B, \emptyset} = \{\beta : \beta_1 \ge 2\}$ has unique minimal generator $(2, 0)$. Lemma~\ref{lem:ray} yields the single space
+\[
+(2,0,2,0)\,Z{=}\{x_1, y_1, y_2\}.
+\]
+\item For $\alpha'_2 = 1$: $Z_A(1) = \{x_1\}$, $J_0(1) = 0$, and $J_1(1) = J_2(1) = (y_1^2, y_1 y_2)$. At $t = 1$, we have $\alpha = (0, 1)$. For both minimal generators $\beta = (2, 0)$ and $\beta = (1, 1)$ of $J_1(1)$, the unique maximum minimizer of $f_{\alpha, \beta}$ is $T^*(\beta) = B = \{b_1, b_2\}$ with $f_{\alpha, \beta}(B) = 1$ and $f_{\alpha + e_1, \beta}(S) \ge 2$ for all $S$. Thus $M_{B, \emptyset} = (y_1^2, y_1 y_2)$, and Lemma~\ref{lem:ray} (with $d = 2$ along $y_1$, keeping only the nonempty fibers $\beta_2 = 0$ and $\beta_2 \ge 1$) yields the two spaces
+\[
+(1,1,2,0)\,Z{=}\{x_1, y_1\},\qquad (1,1,1,1)\,Z{=}\{x_1, y_1, y_2\}.
+\]
+Altogether, $9 + 1 + 2 = 12$ spaces, matching \texttt{certP4k2} in Lean and row $(P_4, 2)$ of Table~\ref{tab:witnesses}.
+\end{itemize}
+
+\subsection{Complete dependency map}
+
+\begin{itemize}
+\item \textbf{Theorem~\ref{thm:main}:} depends only on Lemma~\ref{lem:konig} (K\"onig's theorem for finite bipartite graphs, modularity, submodularity, unit bump, coordinate capping), Lemma~\ref{lem:ray} (elementary ray partition), and the finite partition~\eqref{eq:A-decomp}. Characteristic-free (holds over every field $\K$).
+\item \textbf{Corollary~\ref{cor:components}:} Theorem~\ref{thm:main} + Theorem~3.1 and Corollary~3.2 of~\cite{Fakhari2017}.
+\item \textbf{Corollary~\ref{cor:stanley}:} Corollary~\ref{cor:components} + Theorems~4.4 and~4.6 of~\cite{Trung2016} (depth lemma).
+\item \textbf{Corollary~\ref{cor:ic-conj}:} Corollary~\ref{cor:components} + normality of bipartite edge ideals~\cite{SVV1994} + Veronese invariance of analytic spread + $\ell(I(G)) = n - p$~\cite[p.~50]{Vasconcelos2005}.
+\end{itemize}
+
+\subsection{Artifact manifest and reproduction commands}
+
+The companion repository contains:
+\begin{itemize}\raggedright
+\item \texttt{lean/BipartiteSdepth.lean}, \texttt{lean/AuditAxioms.lean}, \texttt{lean/lakefile.toml}, and \texttt{lean/lean-toolchain} (Lean~4.36.0, Pure-\texttt{Init});
+\item \texttt{verify/verify\_zero\_float.py}, \texttt{verify/hp\_check.py}, \texttt{verify/check\_tex\_parity.py}, \texttt{verify/results.json}, and \texttt{verify/full\_certs.json};
+\item \texttt{tests/test\_suite.py};
+\item \texttt{figures/make\_figure.py}, \texttt{figures/ray\_partition\_summary.pdf};
+\item \texttt{paper/main.tex}, \texttt{paper/main.pdf};
+\item \texttt{SHA256SUMS} (LF line endings) and \texttt{.github/workflows/ci.yml}.
+\end{itemize}
+
+All checks are reproduced from the repository root by:
+\begin{verbatim}
+python3 verify/verify_zero_float.py
+python3 verify/hp_check.py
+python3 verify/check_tex_parity.py
+pytest -W error -q
+(cd lean && lake build && lake env leanchecker --fresh BipartiteSdepth)
+sha256sum -c SHA256SUMS
+\end{verbatim}
+
+\begin{thebibliography}{9}
+
+\bibitem{DGKM2016}
+A.~M.~Duval, B.~Goeckner, C.~J.~Klivans, and J.~L.~Martin,
+\emph{A non-partitionable Cohen-Macaulay simplicial complex},
+Adv.~Math. \textbf{299} (2016), 381-395.
+
+\bibitem{Fakhari2013a}
+S.~A.~Seyed~Fakhari,
+\emph{Stanley depth of the integral closure of monomial ideals},
+Collect.~Math. \textbf{64} (2013), 351-362.
+
+\bibitem{Fakhari2013b}
+S.~A.~Seyed~Fakhari,
+\emph{Stanley depth of weakly polymatroidal ideals and squarefree monomial ideals},
+Illinois J.~Math. \textbf{57} (2013), no.~3, 871-881.
+
+\bibitem{Fakhari2017}
+S.~A.~Seyed~Fakhari,
+\emph{On the Stanley depth of powers of edge ideals},
+J.~Algebra \textbf{489} (2017), 463-474 (arXiv:1509.04988).
+
+\bibitem{Fakhari2019}
+S.~A.~Seyed~Fakhari,
+\emph{Stanley depth of powers of edge ideals of bipartite graphs},
+Collect.~Math. \textbf{70} (2019), 447-459 (arXiv:1808.03189).
+
+\bibitem{SVV1994}
+A.~Simis, W.~V.~Vasconcelos, and R.~H.~Villarreal,
+\emph{On the ideal theory of graphs},
+J.~Algebra \textbf{167} (1994), no.~2, 389-416.
+
+\bibitem{Stanley1982}
+R.~P.~Stanley,
+\emph{Linear Diophantine equations and local cohomology},
+Invent.~Math. \textbf{68} (1982), no.~2, 175-193.
+
+\bibitem{Trung2016}
+T.~N.~Trung,
+\emph{Stability of depths of powers of edge ideals},
+J.~Algebra \textbf{452} (2016), 157-187.
+
+\bibitem{Vasconcelos2005}
+W.~Vasconcelos,
+\emph{Integral Closure, Rees Algebras, Multiplicities, Algorithms},
+Springer Monographs in Mathematics, Springer, Berlin, 2005.
+
+\end{thebibliography}
+
+\end{document}
